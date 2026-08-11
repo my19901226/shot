@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Math Defender - Rockman Style</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap');
+
+        body {
+            margin: 0;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Press Start 2P', cursive;
+            user-select: none;
+            image-rendering: pixelated; /* Essential for retro look */
+        }
+
+        #game-container {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 800px; /* Fixed aspect ratio for retro feel */
+            height: 600px;
+            background-color: #5c94fc; /* Default sky color */
+            overflow: hidden;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.2);
+        }
+
+        #bg-layer {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            /* Simple pixelated desert background gradient */
+            background: linear-gradient(to bottom, #3cbcfc 0%, #3cbcfc 50%, #f4b47c 50%, #d86818 100%);
+        }
+        
+        /* Simulated mountains/cacti using CSS shapes */
+        .mountain {
+            position: absolute;
+            bottom: 300px;
+            width: 0;
+            height: 0;
+            border-left: 100px solid transparent;
+            border-right: 100px solid transparent;
+            border-bottom: 200px solid #d47028;
+            opacity: 0.8;
+        }
+
+        #game-canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 10;
+        }
+
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 20;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+
+        .hud-bar {
+            background-color: #202020;
+            border: 4px solid #a8a8a8;
+            border-radius: 8px;
+            padding: 10px;
+            display: inline-flex;
+            align-items: center;
+            gap: 15px;
+            box-shadow: inset 0 0 10px #000;
+        }
+
+        .health-dot {
+            width: 12px;
+            height: 12px;
+            background-color: #fc0000;
+            border-radius: 50%;
+            border: 2px solid #fff;
+            display: inline-block;
+            margin-right: 2px;
+        }
+
+        .score-text {
+            color: #fcfc00;
+            text-shadow: 2px 2px #000;
+        }
+
+        .question-box {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: #f8b878;
+            border: 4px solid #0058f8;
+            border-radius: 20px;
+            padding: 10px 20px;
+            color: #0058f8;
+            font-size: 24px;
+            text-shadow: 2px 2px #fff;
+            display: flex;
+            align-items: center;
+        }
+
+        .question-box::before, .question-box::after {
+            content: '';
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            background-color: #00a800;
+            border-radius: 50%;
+            margin: 0 10px;
+            border: 2px solid #fff;
+        }
+
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.85);
+            z-index: 30;
+            pointer-events: auto;
+        }
+
+        .hidden { display: none !important; }
+
+        .btn {
+            background: #0058f8;
+            color: #fff;
+            border: 4px solid #fff;
+            padding: 15px 30px;
+            font-family: 'Press Start 2P', cursive;
+            font-size: 16px;
+            cursor: pointer;
+            margin-top: 20px;
+            box-shadow: 4px 4px 0 #000;
+        }
+        .btn:hover {
+            background: #3cbcfc;
+        }
+        .btn:active {
+            transform: translate(4px, 4px);
+            box-shadow: none;
+        }
+
+        #damage-flash {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: red;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 25;
+            transition: opacity 0.1s;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <!-- Background Elements -->
+        <div id="bg-layer">
+            <div class="mountain" style="left: 10%; bottom: 300px; transform: scale(1.5);"></div>
+            <div class="mountain" style="left: 50%; bottom: 300px; transform: scale(1.2);"></div>
+            <div class="mountain" style="left: 80%; bottom: 300px; transform: scale(0.8);"></div>
+            <!-- Ground Texture Area -->
+            <div style="position: absolute; bottom: 0; width: 100%; height: 100px; background-color: #c84c0c; border-top: 10px solid #f8b878;">
+                <div style="width: 100%; height: 20px; background-color: #a40000; margin-top: 20px;"></div>
+            </div>
+        </div>
+
+        <canvas id="game-canvas" width="800" height="600"></canvas>
+        <div id="damage-flash"></div>
+
+        <!-- UI Layer -->
+        <div id="ui-layer">
+            <div class="hud-bar">
+                <!-- Placeholder face icon -->
+                <div style="width: 32px; height: 32px; background-color: #0058f8; border-radius: 50%; border: 2px solid white;"></div>
+                <div id="health-container">
+                    <span class="health-dot"></span><span class="health-dot"></span><span class="health-dot"></span><span class="health-dot"></span><span class="health-dot"></span>
+                </div>
+                <div class="score-text">SCORE: <span id="score-display">00000</span></div>
+            </div>
+
+            <div id="current-question" class="question-box hidden">
+                <span id="question-text">8 + 5 = ?</span>
+            </div>
+        </div>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="screen">
+            <h1 class="text-4xl text-blue-400 mb-8 text-center leading-loose" style="text-shadow: 4px 4px 0 #000;">MATH<br>DEFENDER</h1>
+            <div class="text-white text-sm mb-8 text-center leading-loose max-w-md bg-gray-900 border-4 border-gray-500 p-6">
+                <p>Move: WASD or Arrow Keys</p>
+                <p>Aim: Mouse</p>
+                <p>Shoot: Mouse Click or Spacebar</p>
+                <br>
+                <p class="text-yellow-400">Enemies have numbers on them.</p>
+                <p class="text-green-400">Shoot the CORRECT answer</p>
+                <p>to the problem shown top right.</p>
+            </div>
+            <button id="btn-start" class="btn">START GAME</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="screen hidden">
+            <h1 class="text-4xl text-red-500 mb-4 text-center" style="text-shadow: 4px 4px 0 #000;">GAME OVER</h1>
+            <div class="text-xl text-white mb-8 mt-4">FINAL SCORE: <span id="final-score" class="text-yellow-400">0</span></div>
+            <button id="btn-restart" class="btn">TRY AGAIN</button>
+        </div>
+    </div>
+
+    <script>
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        const audioCtx = new AudioContext();
+
+        function playSound(type) {
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+
+            const now = audioCtx.currentTime;
+
+            switch (type) {
+                case 'shoot':
+                    // Pew pew sound
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(880, now);
+                    osc.frequency.exponentialRampToValueAtTime(110, now + 0.1);
+                    gain.gain.setValueAtTime(0.3, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    osc.start(now);
+                    osc.stop(now + 0.1);
+                    break;
+                case 'hit':
+                    // Enemy hit/destroy
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(200, now);
+                    osc.frequency.exponentialRampToValueAtTime(50, now + 0.2);
+                    gain.gain.setValueAtTime(0.4, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                    osc.start(now);
+                    osc.stop(now + 0.2);
+                    break;
+                case 'error':
+                    // Wrong answer
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.linearRampToValueAtTime(100, now + 0.3);
+                    gain.gain.setValueAtTime(0.5, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                    break;
+                case 'hurt':
+                    // Player damage
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(100, now);
+                    osc.frequency.linearRampToValueAtTime(50, now + 0.3);
+                    gain.gain.setValueAtTime(0.6, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                    break;
+            }
+        }
+
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        // Pixelated rendering for canvas context
+        ctx.imageSmoothingEnabled = false;
+
+        let gameLoopId;
+        let lastTime = 0;
+
+        const STATE = {
+            isRunning: false,
+            score: 0,
+            health: 5,
+            wave: 1,
+            timeElapsed: 0,
+            questionTimer: 0,
+            difficulty: 1
+        };
+
+        const INPUT = {
+            left: false, right: false, up: false, down: false, shoot: false,
+            mouseX: canvas.width / 2, mouseY: canvas.height / 2, isClicking: false
+        };
+
+        let currentProblem = null;
+        let entities = [];
+        let particles = [];
+        let projectiles = [];
+
+        const player = {
+            x: 100,
+            y: 450, // Ground level
+            width: 40,
+            height: 48,
+            vx: 0,
+            vy: 0,
+            speed: 200,
+            jumpForce: -400,
+            gravity: 1200,
+            isGrounded: false,
+            color: '#0058f8', // Mega man blue
+            dir: 1, // 1 for right, -1 for left
+            recoilTimer: 0,
+            
+            update(dt) {
+                // Horizontal movement
+                if (INPUT.left) this.vx = -this.speed;
+                else if (INPUT.right) this.vx = this.speed;
+                else this.vx = 0;
+
+                // Aiming direction
+                if (INPUT.mouseX > this.x) this.dir = 1;
+                else this.dir = -1;
+
+                // Jumping (simple)
+                if (INPUT.up && this.isGrounded) {
+                    this.vy = this.jumpForce;
+                    this.isGrounded = false;
+                }
+
+                // Apply gravity
+                this.vy += this.gravity * dt;
+
+                this.x += this.vx * dt;
+                this.y += this.vy * dt;
+
+                // Ground collision (simple floor at y=450)
+                const floorY = 450;
+                if (this.y > floorY) {
+                    this.y = floorY;
+                    this.vy = 0;
+                    this.isGrounded = true;
+                }
+
+                // Bounds
+                if (this.x < 20) this.x = 20;
+                if (this.x > canvas.width - 20) this.x = canvas.width - 20;
+
+                // Recoil
+                if (this.recoilTimer > 0) this.recoilTimer -= dt;
+
+                // Shooting mechanism (Spacebar or Click)
+                if ((INPUT.shoot || INPUT.isClicking) && this.recoilTimer <= 0) {
+                    this.fireWeapon();
+                    this.recoilTimer = 0.15; // Fire rate
+                    // Reset single action inputs
+                    INPUT.shoot = false; 
+                    INPUT.isClicking = false;
+                }
+            },
+
+            fireWeapon() {
+                playSound('shoot');
+                
+                // Calculate angle to mouse
+                const gunX = this.x + (this.dir * 20);
+                const gunY = this.y - 10;
+                
+                let angle = Math.atan2(INPUT.mouseY - gunY, INPUT.mouseX - gunX);
+                
+                // Add projectile
+                projectiles.push({
+                    x: gunX,
+                    y: gunY,
+                    vx: Math.cos(angle) * 800,
+                    vy: Math.sin(angle) * 800,
+                    radius: 4,
+                    color: '#fcfc00', // Yellow bullet
+                    life: 2.0
+                });
+                
+                // Pushback effect
+                this.x -= this.dir * 5; 
+            },
+
+            draw(ctx) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.scale(this.dir, 1); // Flip based on facing direction
+
+                // Body (Blue rectangle)
+                ctx.fillStyle = this.color;
+                ctx.fillRect(-this.width/2, -this.height, this.width, this.height);
+                
+                // Face area
+                ctx.fillStyle = '#f8b878'; // Skin tone
+                ctx.fillRect(-this.width/2 + 10, -this.height + 5, 25, 20);
+                
+                // Eye
+                ctx.fillStyle = 'white';
+                ctx.fillRect(-this.width/2 + 20, -this.height + 10, 8, 8);
+                ctx.fillStyle = 'black';
+                ctx.fillRect(-this.width/2 + 24, -this.height + 12, 4, 4);
+
+                // Helmet trim
+                ctx.fillStyle = '#3cbcfc';
+                ctx.fillRect(-this.width/2 - 2, -this.height - 2, this.width + 4, 10);
+                
+                // Arm aiming
+                ctx.fillStyle = this.color;
+                ctx.beginPath();
+                ctx.arc(0, -this.height/2, 10, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Gun barrel (pointing roughly towards mouse in local space)
+                // We simplify drawing the arm straight relative to facing dir
+                ctx.fillStyle = '#3cbcfc';
+                ctx.fillRect(5, -this.height/2 - 5, 20, 10);
+
+                ctx.restore();
+            }
+        };
+
+        function generateProblem() {
+            let maxNum = 5 + (STATE.wave * 3);
+            let a = Math.floor(Math.random() * maxNum) + 1;
+            let b = Math.floor(Math.random() * maxNum) + 1;
+            let op = Math.random() > 0.5 ? '+' : '-';
+            
+            if (op === '-' && b > a) { let temp = a; a = b; b = temp; }
+            let answer = op === '+' ? a + b : a - b;
+            
+            let wrong1 = answer + Math.floor(Math.random() * 5) + 1;
+            let wrong2 = Math.max(0, answer - Math.floor(Math.random() * 5) - 1);
+            if(wrong1 === wrong2) wrong2 += 2;
+
+            let answers = [
+                { val: answer, correct: true },
+                { val: wrong1, correct: false },
+                { val: wrong2, correct: false }
+            ];
+            answers.sort(() => Math.random() - 0.5);
+            
+            return {
+                text: `${a} ${op} ${b} = ?`,
+                answers: answers
+            };
+        }
+
+        class Enemy {
+            constructor(x, y, answers) {
+                this.x = x;
+                this.y = y;
+                this.width = 60;
+                this.height = 60;
+                this.baseSpeed = 50 + (STATE.wave * 10);
+                this.speed = this.baseSpeed;
+                this.vx = -this.speed;
+                this.vy = 0;
+                this.answers = answers; // Array of 3 answer objects
+                this.enraged = false;
+                this.color = '#f83800'; // Red base
+                this.hoverOffset = 0;
+                this.time = Math.random() * 100;
+                
+                // Define hitboxes for the 3 numbers
+                // Simple layout: one top, two bottom
+                this.targets = [
+                    { ox: 0, oy: -15, r: 15, answer: answers[0] },
+                    { ox: -15, oy: 15, r: 15, answer: answers[1] },
+                    { ox: 15, oy: 15, r: 15, answer: answers[2] }
+                ];
+            }
+
+            update(dt) {
+                this.time += dt;
+                
+                // Hovering motion
+                this.hoverOffset = Math.sin(this.time * 5) * 10;
+                
+                // Move towards player
+                this.x += this.vx * dt;
+
+                // Enrage speed boost
+                if (this.enraged) {
+                    this.vx = -this.speed * 2.5;
+                } else {
+                    this.vx = -this.speed;
+                }
+
+                // Check collision with player
+                if (Math.abs(this.x - player.x) <
